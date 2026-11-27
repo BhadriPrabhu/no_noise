@@ -1,0 +1,15 @@
+{
+  "name": "no_noise",
+  "version": "1.0.0",
+  "description": "NoNoise is a Manifest V3 browser extension that blocks ads, trackers, and web clutter for a faster, cleaner browsing experience.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@adguard/scriptlets": "^2.6.0"
+  }
+}
