@@ -38,7 +38,7 @@ if (chrome.declarativeNetRequest.onRuleMatchedDebug) {
       const tab = await chrome.tabs.get(tabId);
       const site = new URL(tab.url).hostname;
       stats.bySite[site] = (stats.bySite[site] || 0) + 1;
-    } catch {}
+    } catch { }
 
     await chrome.storage.local.set({ stats });
   });
@@ -118,6 +118,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   ]);
   const hostname = new URL(tab.url).hostname.toLowerCase();
   if (!adsEnabled || whitelist.includes(hostname)) return;
+  if (hostname === "youtube.com" || hostname.endsWith(".youtube.com")) return;
 
   const rules = await getCosmeticRules();
   const selectors = [];
@@ -132,6 +133,6 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
 
   if (selectors.length > 0) {
     const css = `${selectors.join(", ")} { display: none !important; }`;
-    chrome.scripting.insertCSS({ target: { tabId }, css }).catch(() => {});
+    chrome.scripting.insertCSS({ target: { tabId }, css }).catch(() => { });
   }
 });

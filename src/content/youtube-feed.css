@@ -1,0 +1,6 @@
+html:not([data-nonoise-yt="0"]) ytd-rich-item-renderer:has(ytd-ad-slot-renderer),
+html:not([data-nonoise-yt="0"]) ytd-rich-section-renderer:has(ytd-ad-slot-renderer),
+html:not([data-nonoise-yt="0"]) ytd-in-feed-ad-layout-renderer,
+html:not([data-nonoise-yt="0"]) ytd-ad-slot-renderer {
+  display: none !important;
+}

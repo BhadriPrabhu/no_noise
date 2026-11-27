@@ -55,6 +55,9 @@
             "matches": [
                 "<all_urls>"
             ],
+            "exclude_matches": [
+                "*://*.youtube.com/*"
+            ],
             "css": [
                 "src/content/cosmetic.css"
             ],
@@ -70,7 +73,17 @@
             "js": [
                 "src/content/youtube-ads.js"
             ],
-            "run_at": "document_idle"
+            "run_at": "document_start"
+        },
+        {
+            "matches": [
+                "*://*.youtube.com/*"
+            ],
+            "js": [
+                "src/content/youtube-scriptlets.js"
+            ],
+            "world": "MAIN",
+            "run_at": "document_start"
         },
         {
             "matches": [
@@ -93,6 +106,18 @@
                 "src/content/spotify-ads.js"
             ],
             "run_at": "document_idle"
+        },
+        {
+            "matches": [
+                "*://*.youtube.com/*"
+            ],
+            "css": [
+                "src/content/youtube-feed.css"
+            ],
+            "js": [
+                "src/content/youtube-ads.js"
+            ],
+            "run_at": "document_start"
         }
     ]
 }
