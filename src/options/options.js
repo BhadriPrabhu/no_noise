@@ -162,6 +162,27 @@ document.getElementById("resetStatsBtn").addEventListener("click", async () => {
     loadAnalytics();
 });
 
+const refreshBtn = document.getElementById("refreshRulesBtn");
+refreshBtn.addEventListener("click", async () => {
+    refreshBtn.disabled = true;
+    refreshBtn.textContent = "Refreshing...";
+
+    try {
+        const res = await fetch("http://127.0.0.1:4891/refresh", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || "Build failed");
+
+        refreshBtn.textContent = `Updated (${data.count}) · Reloading...`;
+        setTimeout(() => chrome.runtime.reload(), 800);
+    } catch {
+        refreshBtn.textContent = "Server offline";
+        setTimeout(() => {
+            refreshBtn.textContent = "Refresh Scriptlets";
+            refreshBtn.disabled = false;
+        }, 2500);
+    }
+});
+
 // Live-update dashboard whenever background stats or whitelist change
 chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes.stats) loadAnalytics();
