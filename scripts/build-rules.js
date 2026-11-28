@@ -329,20 +329,24 @@ async function buildYouTubeScriptlets() {
 }
 
 async function buildAll() {
-    for (const list of LISTS) {
-        await buildList(list);
-    }
+    const ytOnly = process.argv.includes("--yt-only");
 
-    const cosmeticJson = {};
-    let domainCount = 0;
-    for (const [domain, set] of Object.entries(cosmeticMap)) {
-        cosmeticJson[domain] = Array.from(set);
-        domainCount++;
-    }
+    if (!ytOnly) {
+        for (const list of LISTS) {
+            await buildList(list);
+        }
 
-    const cosmeticPath = path.join(__dirname, "..", "rules", "cosmetic-rules.json");
-    fs.writeFileSync(cosmeticPath, JSON.stringify(cosmeticJson));
-    console.log(`Generated cosmetic rules for ${domainCount} domains in rules/cosmetic-rules.json`);
+        const cosmeticJson = {};
+        let domainCount = 0;
+        for (const [domain, set] of Object.entries(cosmeticMap)) {
+            cosmeticJson[domain] = Array.from(set);
+            domainCount++;
+        }
+
+        const cosmeticPath = path.join(__dirname, "..", "rules", "cosmetic-rules.json");
+        fs.writeFileSync(cosmeticPath, JSON.stringify(cosmeticJson));
+        console.log(`Generated cosmetic rules for ${domainCount} domains in rules/cosmetic-rules.json`);
+    }
 
     await buildYouTubeScriptlets();
 }
