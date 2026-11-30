@@ -105,7 +105,17 @@
             "js": [
                 "src/content/spotify-ads.js"
             ],
-            "run_at": "document_idle"
+            "run_at": "document_start"
+        },
+        {
+            "matches": [
+                "https://open.spotify.com/*"
+            ],
+            "js": [
+                "src/content/spotify-inject.js"
+            ],
+            "world": "MAIN",
+            "run_at": "document_start"
         },
         {
             "matches": [
