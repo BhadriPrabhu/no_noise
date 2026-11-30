@@ -23,8 +23,9 @@ The extension combines declarative network request rules with cosmetic filtering
 - **Page clutter filtering** for domain-specific cosmetic rules
 - **Platform-specific ad handling**
   - YouTube ad playback controls
+  - YouTube page scriptlets and feed cleanup
   - Sponsored feed posts on Instagram, LinkedIn, X/Twitter, and Reddit
-  - Spotify ad muting and playback skipping
+  - Spotify ad request interception and audio muting
 - **Per-site pause** with an allow-all dynamic rule for the selected domain
 - **Zap element** tool to hide any page element temporarily
 - **Blocked-request activity** for the current tab
@@ -42,7 +43,7 @@ The extension combines declarative network request rules with cosmetic filtering
 | :--- | :--- | :--- |
 | **1. Network** | Ad servers, trackers, cookie scripts | [`scripts/build-rules.js`](./scripts/build-rules.js) → `rules/*.json` |
 | **2. Cosmetic** | Empty ad containers & leftover boxes | [`src/background/service-worker.js`](./src/background/service-worker.js) |
-| **3. Behavioral** | YouTube and Spotify ad playback, plus social "Sponsored" posts | [`src/content/youtube-ads.js`](./src/content/youtube-ads.js), [`src/content/spotify-ads.js`](./src/content/spotify-ads.js), [`src/content/social-ads.js`](./src/content/social-ads.js) |
+| **3. Behavioral** | YouTube ad playback, Spotify ad requests/audio, and social "Sponsored" posts | [`src/content/youtube-ads.js`](./src/content/youtube-ads.js), [`src/content/spotify-ads.js`](./src/content/spotify-ads.js), [`src/content/social-ads.js`](./src/content/social-ads.js) |
 
 ## Popup
 
@@ -101,8 +102,11 @@ src/
     cosmetic-sync.js           Syncs cosmetic filtering state
     element-picker.js          Interactive element hiding tool
     social-ads.js              Social feed ad filtering
-    spotify-ads.js             Spotify ad playback handling
+    spotify-ads.js             Spotify ad request and audio handling
+    spotify-inject.js          Spotify page-context request interception
     youtube-ads.js             YouTube ad playback handling
+    youtube-feed.css           YouTube feed ad cleanup
+    youtube-scriptlets.js      YouTube page-context scriptlets
   options/                     Analytics and whitelist dashboard
   popup/                       Main popup controls
   styles/                      Shared styles
@@ -126,6 +130,7 @@ flowchart LR
 
     Worker -->|"Inject domain selectors"| Page["Active page"]
     Content["Platform content scripts"] -->|"Hide ads and clutter"| Page
+    MainWorld["YouTube / Spotify page scripts"] -->|"Handle platform ad behavior"| Page
     Popup -->|"Inject picker"| Picker["Element picker"]
     Picker -->|"Hide selected element"| Page
 ```
@@ -155,4 +160,5 @@ Network access is required to regenerate the lists.
 
 - NoNoise is written in plain HTML, CSS, and JavaScript with no build step.
 - Reload the extension from `chrome://extensions` after source changes.
+- The general cosmetic content script is excluded on YouTube; YouTube uses its dedicated feed stylesheet instead. YouTube and Spotify also receive page-context scripts (`world: "MAIN"`) for platform-specific ad handling.
 - Some cosmetic and platform-specific filters depend on selectors maintained by third-party filter sources or websites.
