@@ -15,38 +15,12 @@ const LISTS = [
         extractCosmetic: true,
         extraRules: [
             {
-                id: 19001,
-                priority: 1,
-                action: { type: "block" },
-                condition: {
-                    urlFilter: "||youtube.com/pagead/",
-                    resourceTypes: ["xmlhttprequest", "script", "image", "sub_frame"]
-                }
-            },
-            {
-                id: 19002,
-                priority: 1,
-                action: { type: "block" },
-                condition: {
-                    urlFilter: "||youtube.com/api/stats/ads",
-                    resourceTypes: ["xmlhttprequest", "ping"]
-                }
-            },
-            {
-                id: 19003,
-                priority: 1,
-                action: { type: "block" },
-                condition: {
-                    urlFilter: "||youtube.com/ptracking",
-                    resourceTypes: ["xmlhttprequest", "ping"]
-                }
-            },
-            {
                 id: 19004,
                 priority: 1,
                 action: { type: "block" },
                 condition: {
                     urlFilter: "||googleads.g.doubleclick.net^",
+                    excludedInitiatorDomains: ["youtube.com"],
                     resourceTypes: ["xmlhttprequest", "script", "image", "sub_frame"]
                 }
             },
@@ -68,7 +42,6 @@ const LISTS = [
                     resourceTypes: ["script", "image", "xmlhttprequest", "sub_frame"]
                 }
             },
-            // Inside LISTS[0].extraRules (replace 19007-19010 and add 19011-19013):
             {
                 id: 19007,
                 priority: 2,
@@ -157,10 +130,15 @@ const LISTS = [
     }
 ];
 
-const cosmeticMap = {}; // { "timesofindia.indiatimes.com": Set(["#ad-box", ...]) }
+const YOUTUBE_FIX_URLS = [
+    "https://filters.adtidy.org/extension/chromium/filters/2.txt",
+    "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/quick-fixes.txt"
+];
+
+const cosmeticMap = {};
 
 function addCosmeticRule(line) {
-    if (line.includes("#@#")) return; // Skip cosmetic exception rules
+    if (line.includes("#@#")) return;
     const idx = line.indexOf("##");
     if (idx <= 0) return;
 
@@ -178,11 +156,11 @@ function addCosmeticRule(line) {
     ) {
         return;
     }
-    
+
     const domains = domainsPart.split(",");
     for (const d of domains) {
         const domain = d.trim().toLowerCase();
-        if (!domain || domain.startsWith("~")) continue; // Skip exception domains
+        if (!domain || domain.startsWith("~")) continue;
         if (!cosmeticMap[domain]) cosmeticMap[domain] = new Set();
         cosmeticMap[domain].add(selector);
     }
@@ -203,14 +181,12 @@ async function buildList({ name, urls, outFile, startId, maxRules, extractCosmet
             let line = raw.trim();
             if (!line || line.startsWith("!") || line.startsWith("@@")) continue;
 
-            // Extract per-site cosmetic rules (##)
             if (line.includes("##")) {
                 if (extractCosmetic) addCosmeticRule(line);
                 continue;
             }
             if (line.includes("#")) continue;
 
-            // Parse network rules + $third-party option
             let isThirdParty = false;
             if (line.includes("$")) {
                 const [pattern, options] = line.split("$");
@@ -229,6 +205,7 @@ async function buildList({ name, urls, outFile, startId, maxRules, extractCosmet
                 seen.add(line);
                 const condition = {
                     urlFilter: line,
+                    excludedInitiatorDomains: ["youtube.com"],
                     resourceTypes: ["script", "image", "xmlhttprequest", "sub_frame", "ping"]
                 };
                 if (isThirdParty) condition.domainType = "thirdParty";
@@ -248,12 +225,114 @@ async function buildList({ name, urls, outFile, startId, maxRules, extractCosmet
     console.log(`Generated ${rules.length} rules in rules/${outFile}`);
 }
 
+function parseAdgScriptletRule(adgRule) {
+    const match = adgRule.match(/#%#\/\/scriptlet\((.+)\)$/);
+    if (!match) return null;
+
+    const rawArgs = [];
+    const argRegex = /'((?:\\'|[^'])*)'|"((?:\\"|[^"])*)"/g;
+    let m;
+    while ((m = argRegex.exec(match[1])) !== null) {
+        const val = (m[1] !== undefined ? m[1] : m[2]).replace(/\\(['"])/g, "$1");
+        rawArgs.push(val);
+    }
+    if (rawArgs.length === 0) return null;
+
+    return { name: rawArgs[0], args: rawArgs.slice(1) };
+}
+
+async function buildYouTubeScriptlets() {
+    const scriptletsPkg = await import("@adguard/scriptlets");
+    const convertersPkg = await import("@adguard/scriptlets/converters");
+
+    const scriptlets = scriptletsPkg.scriptlets || scriptletsPkg.default?.scriptlets || scriptletsPkg.default;
+    const convertUboToAdg = convertersPkg.convertUboToAdg || convertersPkg.default?.convertUboToAdg;
+
+    const compiledChunks = [];
+    const seenRules = new Set();
+
+    for (const url of YOUTUBE_FIX_URLS) {
+        console.log(`Fetching YouTube scriptlets from ${url}...`);
+        const res = await fetch(url);
+        const text = await res.text();
+        const lines = text.split("\n");
+
+        let skipBlock = false;
+        for (const raw of lines) {
+            const line = raw.trim();
+
+            if (line.startsWith("!#if")) {
+                if (line.includes("env_firefox") || line.includes("!env_mv3")) {
+                    skipBlock = true;
+                }
+                continue;
+            }
+            if (line.startsWith("!#endif")) {
+                skipBlock = false;
+                continue;
+            }
+            if (skipBlock || !line || line.startsWith("!")) continue;
+            if (line.includes("#@%#") || line.includes("#@#")) continue;
+
+            const isAdg = line.includes("#%#//scriptlet(");
+            const isUbo = line.includes("##+js(");
+            if (!isAdg && !isUbo) continue;
+
+            const splitToken = isAdg ? "#%#//scriptlet(" : "##+js(";
+            const domainsPart = line.slice(0, line.indexOf(splitToken)).toLowerCase();
+            const domains = domainsPart.split(",").map((d) => d.trim());
+            const targetsYouTube =
+                domains.includes("youtube.com") || domains.includes("www.youtube.com");
+
+            if (!targetsYouTube || seenRules.has(line)) continue;
+            seenRules.add(line);
+
+            try {
+                const adgRules = isAdg ? [line] : convertUboToAdg(line);
+                for (const adgRule of adgRules) {
+                    const parsed = parseAdgScriptletRule(adgRule);
+                    if (!parsed) continue;
+
+                    const source = {
+                        name: parsed.name,
+                        args: parsed.args,
+                        engine: "extension",
+                        version: "1.0.0"
+                    };
+                    const code = scriptlets.invoke
+                        ? scriptlets.invoke(source)
+                        : scriptlets.getScriptletCode(source);
+
+                    if (code) {
+                        compiledChunks.push(
+                            `// Source: ${line.replace(/\*\//g, "")}\ntry {\n${code}\n} catch {}`
+                        );
+                    }
+                }
+            } catch {
+                // Skip rules unsupported in MV3
+            }
+        }
+    }
+
+    const bundle = [
+        "// Auto-generated by scripts/build-rules.js — do not edit manually.",
+        "(() => {",
+        '  if (document.documentElement?.dataset?.nonoiseYt === "0") return;',
+        ...compiledChunks,
+        "})();"
+    ].join("\n\n");
+
+    const outPath = path.join(__dirname, "..", "src", "content", "youtube-scriptlets.js");
+    fs.writeFileSync(outPath, bundle);
+    console.log(`Compiled ${compiledChunks.length} YouTube scriptlets into src/content/youtube-scriptlets.js`);
+}
+
 async function buildAll() {
     for (const list of LISTS) {
         await buildList(list);
     }
 
-    // Convert Sets to Arrays and save rules/cosmetic-rules.json
     const cosmeticJson = {};
     let domainCount = 0;
     for (const [domain, set] of Object.entries(cosmeticMap)) {
@@ -264,6 +343,8 @@ async function buildAll() {
     const cosmeticPath = path.join(__dirname, "..", "rules", "cosmetic-rules.json");
     fs.writeFileSync(cosmeticPath, JSON.stringify(cosmeticJson));
     console.log(`Generated cosmetic rules for ${domainCount} domains in rules/cosmetic-rules.json`);
+
+    await buildYouTubeScriptlets();
 }
 
 buildAll();
